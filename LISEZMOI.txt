@@ -1,0 +1,55 @@
+CODESYS Version Finder
+======================
+
+À quoi ça sert
+--------------
+Savoir avec quelle version de CODESYS (Service Pack et Patch) un fichier
+.project a été enregistré, sans l'ouvrir à la main, puis l'ouvrir avec la
+bonne installation. Utile pour les anciens projets.
+
+Installation (1 minute, sans droits administrateur)
+---------------------------------------------------
+1. Copiez CodesysVersionFinder.exe où vous voulez (bureau, Téléchargements…).
+2. Double-cliquez dessus, puis « Installer ».
+3. Vous pouvez ensuite supprimer l'exe copié : l'outil est installé dans votre profil.
+
+Utilisation
+-----------
+Dans l'Explorateur, clic droit sur un fichier .project :
+
+  Menu Windows 11 :
+  • Ouvrir avec > « Identifier la version CODESYS »
+        affiche la version et propose d'ouvrir avec la bonne installation.
+
+  Menu complet (« Afficher d'autres options », ou Maj + clic droit) :
+  • « Identifier la version CODESYS »
+  • « Ouvrir avec la bonne version CODESYS »
+        ouvre directement si l'installation correspondante existe.
+
+L'outil est aussi dans le menu Démarrer (bouton « Analyser un projet… »).
+L'application par défaut des fichiers .project n'est pas modifiée.
+
+La première analyse d'un fichier prend 10 à 40 secondes : CODESYS lit le
+projet en arrière-plan. Les fois suivantes, le résultat est immédiat
+(tant que le fichier ne change pas).
+
+Bon à savoir
+------------
+• Votre fichier n'est jamais ouvert ni modifié : l'outil travaille sur une
+  copie temporaire, supprimée à la fin.
+• Il faut au moins une installation CODESYS V3.5 SP16 ou plus récente sur
+  le poste (elle sert de moteur de lecture).
+• Si le Service Pack du projet n'est pas installé, l'outil le dit et
+  n'ouvre rien tout seul : ouvrir avec une version plus récente proposerait
+  de mettre le projet à niveau.
+• Projets CODESYS 2.x (.pro) : non pris en charge.
+
+Désinstallation
+---------------
+Paramètres Windows > Applications > Applications installées >
+« CODESYS Version Finder » > Désinstaller.
+
+En cas de problème
+------------------
+Le journal se trouve dans %LOCALAPPDATA%\CodesysVersionFinder\journal.txt
+(bouton « Journal » dans la fenêtre d'erreur). Joignez-le à votre signalement (issue GitHub) ou envoyez-le à la personne qui vous a fourni l'outil.
