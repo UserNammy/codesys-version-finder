@@ -87,7 +87,9 @@ namespace CodesysVersionFinder
 
         public void OpenProject(string projectPath)
         {
-            var psi = new ProcessStartInfo(ExecutablePath, ProfileArguments() + string.Format(" \"{0}\"", projectPath));
+            // Un chemin seul en argument est ignoré quand --profile est présent :
+            // CODESYS attend --project="…" (vérifié avec SP16 Patch 5).
+            var psi = new ProcessStartInfo(ExecutablePath, ProfileArguments() + string.Format(" --project=\"{0}\"", projectPath));
             psi.UseShellExecute = false;
             psi.WorkingDirectory = Path.GetDirectoryName(ExecutablePath);
             Process.Start(psi);

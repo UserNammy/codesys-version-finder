@@ -10,9 +10,9 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Identifie le profil CODESYS d'un fichier .project et l'ouvre avec la bonne installation.")]
 [assembly: AssemblyCompany("CODESYS Version Finder contributors")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
 
 namespace CodesysVersionFinder
 {

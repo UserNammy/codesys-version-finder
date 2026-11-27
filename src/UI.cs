@@ -204,9 +204,16 @@ namespace CodesysVersionFinder
                 else
                 {
                     Add(Theme.Text(string.Format("⚠  Aucune installation du SP{0} sur ce poste.", r.Info.SP), Theme.Base, Theme.Warn, ContentWidth));
+                    Add(Theme.Text(string.Format(
+                        "Pour l'ouvrir sans le modifier, installez CODESYS V{0}.{1} SP{2}{3} avec le CODESYS Installer, puis relancez l'analyse.",
+                        r.Info.Major, r.Info.Minor, r.Info.SP, r.Info.Patch > 0 ? " Patch " + r.Info.Patch + " (ou un patch plus récent)" : ""),
+                        Theme.Small, Theme.Muted, ContentWidth));
                     if (r.Newer != null)
-                        Add(Theme.Text("Version plus récente disponible : " + r.Newer.DisplayName +
+                        Add(Theme.Text("Sinon, version plus récente disponible : " + r.Newer.DisplayName +
                             ". L'ouvrir avec elle proposera de mettre le projet à niveau, ce qui le rendra illisible pour les versions plus anciennes.",
+                            Theme.Small, Theme.Muted, ContentWidth));
+                    else
+                        Add(Theme.Text("Ce projet a été enregistré avec une version plus récente que toutes celles installées sur ce poste.",
                             Theme.Small, Theme.Muted, ContentWidth));
                 }
                 string detail = r.Source == "cache"
