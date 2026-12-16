@@ -10,9 +10,9 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Identifie le profil CODESYS d'un fichier .project et l'ouvre avec la bonne installation.")]
 [assembly: AssemblyCompany("CODESYS Version Finder contributors")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
-[assembly: AssemblyInformationalVersion("1.0.1")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyInformationalVersion("1.1.0")]
 
 namespace CodesysVersionFinder
 {
@@ -50,6 +50,9 @@ namespace CodesysVersionFinder
                         return 0;
                     case "/install":
                         Setup.Install();
+                        // /install /shared "\\serveur\partage\CodesysVersions" : mémoire partagée de l'équipe
+                        int s = Array.FindIndex(args, a => a.Equals("/shared", StringComparison.OrdinalIgnoreCase));
+                        if (s >= 0 && s + 1 < args.Length) SharedMemory.Folder = args[s + 1];
                         if (!quiet) MessageBox.Show("Installation terminée.", Setup.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                         return 0;
                     case "/uninstall":
@@ -87,11 +90,13 @@ namespace CodesysVersionFinder
         {
             if (args.Length < 3) return 1;
             bool noCache = args.Any(a => a.Equals("/nocache", StringComparison.OrdinalIgnoreCase));
-            AnalysisResult r = Analyzer.Analyze(args[1], !noCache, () => false);
+            AnalysisResult r = Analyzer.Analyze(args[1], !noCache, () => false, null);
             var sb = new StringBuilder();
             sb.AppendLine("project=" + r.ProjectPath);
             sb.AppendLine("profile=" + r.Profile);
             sb.AppendLine("source=" + r.Source);
+            sb.AppendLine("sharedBy=" + r.SharedBy);
+            sb.AppendLine("hint=" + (r.Hint == null ? "" : r.Hint.Profile + " (" + r.Hint.FileName + ")"));
             sb.AppendLine("engine=" + (r.Engine == null ? "" : r.Engine.DisplayName));
             sb.AppendLine("match=" + (r.Match == null ? "" : r.Match.DisplayName));
             sb.AppendLine("matchExe=" + (r.Match == null ? "" : r.Match.ExecutablePath));

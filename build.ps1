@@ -47,7 +47,7 @@ $exe = Join-Path $dist 'CodesysVersionFinder.exe'
 & $csc /nologo /target:winexe /optimize+ /platform:anycpu /utf8output `
     "/out:$exe" "/win32icon:$ico" "/win32manifest:$(Join-Path $src 'app.manifest')" `
     "/resource:$(Join-Path $src 'Probe.py'),Probe.py" `
-    /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll `
+    /reference:System.dll /reference:System.Core.dll /reference:System.IO.Compression.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll `
     (Join-Path $src '*.cs')
 if ($LASTEXITCODE -ne 0) { throw "Compilation échouée ($LASTEXITCODE)" }
 Write-Host "OK : $exe ($([Math]::Round((Get-Item $exe).Length / 1KB)) Ko)" -ForegroundColor Green

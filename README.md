@@ -12,13 +12,15 @@ Useful for legacy projects: no more trying three CODESYS installations one after
 
 ## Features
 
-- Reads the exact **storage profile** (version, Service Pack, Patch) stored in a CODESYS V3 `.project`.
+- Reads the exact **storage profile** (version, Service Pack, Patch) stored in a CODESYS V3 `.project`. **Project archives (`.projectarchive`) are supported too.**
 - **Automatically detects** the CODESYS installations on the machine (CODESYS Installer instances included).
 - Picks the matching installation: **same Service Pack required**, exact patch preferred. It never upgrades a project silently: opening with a newer SP asks for confirmation first.
 - **Read-only**: the selected file is never handed to CODESYS. A temporary copy is analysed, and the file's SHA-256 is checked before and after.
 - Cache by file hash, so the second analysis of the same file is instant.
+- **Shared team memory** (optional): point every machine to a common folder (synced SharePoint library, network share). A file analysed once by anyone is then identified instantly by everyone. For a new revision of a known project (e.g. `…-SW01AC` after `…-SW01AA`), the version of the previous revision is shown as *probable* while CODESYS checks, with a warning if it changed.
+- CODESYS runs fully hidden: no console window to close by mistake.
 - Explorer integration: *Open with* entry (Windows 11 menu), classic context menu entries, Start menu shortcut.
-- One 56 KB executable, .NET Framework 4.x (built into Windows 10/11). **Per-user install, no admin rights.**
+- One ~70 KB executable, .NET Framework 4.x (built into Windows 10/11). **Per-user install, no admin rights.**
 
 User interface: French only for now.
 
@@ -57,7 +59,7 @@ One analysis takes about 10 to 25 seconds, depending on the CODESYS version used
 | `file.project` | Analyse (drag and drop onto the exe) |
 | `/analyze file.project` | Analyse |
 | `/open file.project` | Analyse, then open directly with the matching installation |
-| `/install [/quiet]` · `/uninstall [/quiet]` | Per-user install / uninstall |
+| `/install [/quiet] [/shared "folder"]` · `/uninstall [/quiet]` | Per-user install (optionally with the shared memory folder) / uninstall |
 | `/report file.project out.txt [/nocache]` | Plain-text `key=value` result. Exit codes: 0 found, 2 not found, 3 original changed |
 
 ## Build
@@ -76,6 +78,7 @@ Output: `dist\CodesysVersionFinder.exe`. Pushing a `v*` tag builds and publishes
 - `HKCU\Software\Classes\SystemFileAssociations\.project\shell\CodesysVersionFinder[Open]`: classic context menu
 - `HKCU\Software\Classes\CodesysVersionFinder.project`, `…\.project\OpenWithProgids`, `…\Applications\CodesysVersionFinder.exe`: *Open with* entry. The default app for `.project` is not changed.
 - `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\CodesysVersionFinder`
+- `HKCU\Software\CodesysVersionFinder\SharedFolder`: shared memory folder, if set. Each user writes only `<folder>\<user name>.tsv` (hash, profile, date, file name) and reads the others, so sync tools never see conflicting edits.
 - Start menu shortcut. Cache and log: `%LOCALAPPDATA%\CodesysVersionFinder\`
 
 ## Known limitations
@@ -94,9 +97,11 @@ This is an independent project, **not affiliated with, endorsed or supported by 
 
 **Savoir avec quelle version de CODESYS un fichier `.project` a été enregistré, sans l'ouvrir, puis l'ouvrir avec la bonne installation.**
 
-- Lit le **profil de stockage** exact (version, Service Pack, Patch) d'un projet CODESYS V3.
+- Lit le **profil de stockage** exact (version, Service Pack, Patch) d'un projet CODESYS V3. Les **archives de projet (`.projectarchive`)** sont aussi prises en charge.
 - Détecte les installations CODESYS du poste et choisit celle du **même Service Pack**. Il ne met jamais un projet à niveau sans confirmation.
 - **Lecture seule** : le fichier n'est jamais transmis à CODESYS. L'outil analyse une copie temporaire et compare le SHA-256 de l'original avant et après.
+- **Mémoire partagée** (option) : un dossier commun (SharePoint synchronisé, partage réseau). Un fichier analysé une fois par quelqu'un est reconnu instantanément par toute l'équipe ; pour une nouvelle révision (…AC après …AA), la version de la précédente s'affiche comme *probable* pendant la vérification.
+- CODESYS tourne entièrement en arrière-plan : aucune console noire.
 - Intégration à l'Explorateur : clic droit → **Ouvrir avec → Identifier la version CODESYS** (menu Windows 11), entrées dans « Afficher d'autres options », raccourci dans le menu Démarrer.
 - Un seul exe, installation par utilisateur **sans droits administrateur**. Prérequis : CODESYS V3.5 **SP16 ou plus récent** sur le poste.
 

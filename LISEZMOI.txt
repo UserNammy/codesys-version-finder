@@ -15,7 +15,7 @@ Installation (1 minute, sans droits administrateur)
 
 Utilisation
 -----------
-Dans l'Explorateur, clic droit sur un fichier .project :
+Dans l'Explorateur, clic droit sur un fichier .project ou .projectarchive :
 
   Menu Windows 11 :
   • Ouvrir avec > « Identifier la version CODESYS »
@@ -32,6 +32,18 @@ L'application par défaut des fichiers .project n'est pas modifiée.
 La première analyse d'un fichier prend 10 à 40 secondes : CODESYS lit le
 projet en arrière-plan. Les fois suivantes, le résultat est immédiat
 (tant que le fichier ne change pas).
+CODESYS travaille entièrement en arrière-plan : aucune fenêtre ne s'ouvre.
+
+Mémoire partagée (facultatif)
+-----------------------------
+Dans l'outil (menu Démarrer > CODESYS Version Finder), section « Mémoire
+partagée », choisissez le dossier commun indiqué par votre équipe
+(SharePoint synchronisé ou partage réseau). Ensuite :
+  • un fichier déjà analysé par un collègue s'affiche instantanément ;
+  • pour une nouvelle révision d'un projet connu (…AC après …AA), la
+    version de la révision précédente s'affiche comme « probable » pendant
+    la vérification, avec une alerte si elle a changé.
+Chaque poste écrit uniquement son propre fichier dans ce dossier.
 
 Bon à savoir
 ------------

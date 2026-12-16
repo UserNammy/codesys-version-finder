@@ -11,6 +11,8 @@ namespace CodesysVersionFinder
     {
         public const string AppName = "CODESYS Version Finder";
         const string ShellKey = @"Software\Classes\SystemFileAssociations\.project\shell\";
+        static readonly string[] Extensions = { ".project", ".projectarchive" };
+        static string ShellKeyFor(string ext) { return @"Software\Classes\SystemFileAssociations\" + ext + @"\shell\"; }
         const string VerbAnalyze = "CodesysVersionFinder";
         const string VerbOpen = "CodesysVersionFinderOpen";
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\CodesysVersionFinder";
@@ -35,7 +37,6 @@ namespace CodesysVersionFinder
         // changer l'application par défaut des .project.
         const string ProgId = "CodesysVersionFinder.project";
         const string ProgIdKey = @"Software\Classes\" + ProgId;
-        const string OpenWithKey = @"Software\Classes\.project\OpenWithProgids";
         const string ApplicationKey = @"Software\Classes\Applications\CodesysVersionFinder.exe";
 
         static string StartMenuShortcut
@@ -79,7 +80,7 @@ namespace CodesysVersionFinder
 
         public static string CurrentVersion
         {
-            get { return Application.ProductVersion; }
+            get { var a = (System.Reflection.AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(typeof(Setup).Assembly, typeof(System.Reflection.AssemblyInformationalVersionAttribute)); return a != null ? a.InformationalVersion : Application.ProductVersion; }
         }
 
         public static void Install()
@@ -88,8 +89,11 @@ namespace CodesysVersionFinder
             if (!RunningFromInstallDir) File.Copy(CurrentExe, InstalledExe, true);
 
             string exe = InstalledExe;
-            RegisterVerb(VerbAnalyze, "Identifier la version CODESYS", string.Format("\"{0}\" /analyze \"%1\"", exe), exe);
-            RegisterVerb(VerbOpen, "Ouvrir avec la bonne version CODESYS", string.Format("\"{0}\" /open \"%1\"", exe), exe);
+            foreach (string ext in Extensions)
+            {
+                RegisterVerb(ext, VerbAnalyze, "Identifier la version CODESYS", string.Format("\"{0}\" /analyze \"%1\"", exe), exe);
+                RegisterVerb(ext, VerbOpen, "Ouvrir avec la bonne version CODESYS", string.Format("\"{0}\" /open \"%1\"", exe), exe);
+            }
 
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
@@ -126,13 +130,14 @@ namespace CodesysVersionFinder
                 using (RegistryKey icon = key.CreateSubKey("DefaultIcon")) icon.SetValue("", exe + ",0");
                 using (RegistryKey cmd = key.CreateSubKey(@"shell\open\command")) cmd.SetValue("", command);
             }
-            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(OpenWithKey))
-                key.SetValue(ProgId, new byte[0], RegistryValueKind.None);
+            foreach (string ext in Extensions)
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + ext + @"\OpenWithProgids"))
+                    key.SetValue(ProgId, new byte[0], RegistryValueKind.None);
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(ApplicationKey))
             {
                 key.SetValue("FriendlyAppName", "Identifier la version CODESYS");
                 using (RegistryKey icon = key.CreateSubKey("DefaultIcon")) icon.SetValue("", exe + ",0");
-                using (RegistryKey types = key.CreateSubKey("SupportedTypes")) types.SetValue(".project", "");
+                using (RegistryKey types = key.CreateSubKey("SupportedTypes")) { types.SetValue(".project", ""); types.SetValue(".projectarchive", ""); }
                 using (RegistryKey cmd = key.CreateSubKey(@"shell\open\command")) cmd.SetValue("", command);
             }
         }
@@ -154,9 +159,9 @@ namespace CodesysVersionFinder
             catch (Exception ex) { Log.Write("Raccourci menu Démarrer non créé : " + ex.Message); }
         }
 
-        static void RegisterVerb(string verb, string label, string command, string icon)
+        static void RegisterVerb(string ext, string verb, string label, string command, string icon)
         {
-            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(ShellKey + verb))
+            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(ShellKeyFor(ext) + verb))
             {
                 key.SetValue("MUIVerb", label);
                 key.SetValue("Icon", icon + ",0");
@@ -167,13 +172,17 @@ namespace CodesysVersionFinder
 
         public static void Uninstall()
         {
-            Registry.CurrentUser.DeleteSubKeyTree(ShellKey + VerbAnalyze, false);
-            Registry.CurrentUser.DeleteSubKeyTree(ShellKey + VerbOpen, false);
+            foreach (string ext in Extensions)
+            {
+                Registry.CurrentUser.DeleteSubKeyTree(ShellKeyFor(ext) + VerbAnalyze, false);
+                Registry.CurrentUser.DeleteSubKeyTree(ShellKeyFor(ext) + VerbOpen, false);
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + ext + @"\OpenWithProgids", true))
+                    if (key != null) key.DeleteValue(ProgId, false);
+            }
+            SharedMemory.ForgetSettings();
             Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
             Registry.CurrentUser.DeleteSubKeyTree(ProgIdKey, false);
             Registry.CurrentUser.DeleteSubKeyTree(ApplicationKey, false);
-            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(OpenWithKey, true))
-                if (key != null) key.DeleteValue(ProgId, false);
             try { if (File.Exists(StartMenuShortcut)) File.Delete(StartMenuShortcut); } catch { }
             SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
             Log.Write("Désinstallation");

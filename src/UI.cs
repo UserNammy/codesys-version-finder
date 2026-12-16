@@ -152,6 +152,9 @@ namespace CodesysVersionFinder
             Add(bar);
             elapsed = Theme.Text("", Theme.Small, Theme.Muted, ContentWidth);
             Add(elapsed);
+            var hint = Theme.Text("", Theme.Base, Theme.Ok, ContentWidth);
+            hint.Visible = false;
+            Add(hint);
             var cancel = Theme.Button("Annuler", false);
             cancel.Click += delegate { cancelled = true; cancel.Enabled = false; cancel.Text = "Annulation…"; };
             Buttons.Controls.Add(cancel);
@@ -167,7 +170,21 @@ namespace CodesysVersionFinder
             var thread = new Thread(() =>
             {
                 AnalysisResult r;
-                try { r = Analyzer.Analyze(projectPath, cache, () => cancelled); }
+                Action<KnownProfile> onHint = k =>
+                {
+                    try
+                    {
+                        BeginInvoke(new Action(() =>
+                        {
+                            hint.Text = string.Format("Version probable : {0}\r\n(comme « {1} »{2}). Vérification en cours…",
+                                k.Profile, k.FileName, k.Date == DateTime.MinValue ? "" : ", analysé le " + k.Date.ToString("dd/MM/yyyy"));
+                            hint.Visible = true;
+                            Fit();
+                        }));
+                    }
+                    catch { }
+                };
+                try { r = Analyzer.Analyze(projectPath, cache, () => cancelled, onHint); }
                 catch (Exception ex) { r = new AnalysisResult { ProjectPath = projectPath, Error = ex.Message, Installations = new List<Installation>() }; }
                 try { BeginInvoke(new Action(() => ShowResult(r))); } catch { }
             });
@@ -216,9 +233,16 @@ namespace CodesysVersionFinder
                         Add(Theme.Text("Ce projet a été enregistré avec une version plus récente que toutes celles installées sur ce poste.",
                             Theme.Small, Theme.Muted, ContentWidth));
                 }
-                string detail = r.Source == "cache"
-                    ? string.Format("Résultat mémorisé (analyse du {0}).", r.CacheDate)
-                    : string.Format("Analysé en {0:0} s avec {1}.", r.Duration.TotalSeconds, r.Engine == null ? "CODESYS" : r.Engine.DisplayName);
+                string detail;
+                if (r.Source == "cache") detail = string.Format("Résultat mémorisé (analyse du {0}).", r.CacheDate);
+                else if (r.Source == "partage") detail = string.Format("Résultat de la mémoire partagée (analysé par {0}{1}).",
+                    r.SharedBy, string.IsNullOrEmpty(r.CacheDate) ? "" : " le " + r.CacheDate);
+                else
+                {
+                    detail = string.Format("Analysé en {0:0} s avec {1}.", r.Duration.TotalSeconds, r.Engine == null ? "CODESYS" : r.Engine.DisplayName);
+                    if (r.Hint != null && !string.Equals(r.Hint.Profile, r.Profile, StringComparison.OrdinalIgnoreCase))
+                        detail += string.Format(" Attention : « {0} » était en {1}, le projet a changé de version.", r.Hint.FileName, r.Hint.Profile);
+                }
                 Add(Theme.Text(detail, Theme.Small, Theme.Muted, ContentWidth));
             }
             else
@@ -317,6 +341,31 @@ namespace CodesysVersionFinder
                     Add(Theme.Text("Moteur d'analyse : " + engine.DisplayName, Theme.Small, Theme.Muted, ContentWidth));
             }
 
+            // Mémoire partagée
+            Add(Theme.Text("Mémoire partagée", Theme.Heading, ForeColor, ContentWidth));
+            string folder = SharedMemory.Folder;
+            if (folder == null)
+                Add(Theme.Text("Désactivée : les résultats restent sur ce poste. Choisissez un dossier commun (SharePoint synchronisé, partage réseau) pour que toute l'équipe en profite.",
+                    Theme.Small, Theme.Muted, ContentWidth));
+            else if (!SharedMemory.Available)
+                Add(Theme.Text("Dossier introuvable : " + folder, Theme.Small, Theme.Bad, ContentWidth));
+            else
+                Add(Theme.Text(string.Format("{0}\r\n{1} résultat(s) connu(s) de l'équipe.", folder, SharedMemory.ReadAll().Select(k => k.Hash).Distinct().Count()),
+                    Theme.Small, Theme.Muted, ContentWidth));
+            var sharedButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 6) };
+            var choose = Theme.Button(folder == null ? "Choisir un dossier…" : "Changer…", false);
+            choose.Margin = new Padding(0, 0, 8, 0);
+            choose.Click += delegate { ChooseSharedFolder(); };
+            sharedButtons.Controls.Add(choose);
+            if (folder != null)
+            {
+                var disable = Theme.Button("Désactiver", false);
+                disable.Margin = new Padding(0);
+                disable.Click += delegate { SharedMemory.Folder = null; Build(); };
+                sharedButtons.Controls.Add(disable);
+            }
+            Add(sharedButtons);
+
             var close = Theme.Button("Fermer", false);
             close.Click += delegate { Close(); };
             CancelButton = close;
@@ -382,9 +431,25 @@ namespace CodesysVersionFinder
             }
         }
 
+        void ChooseSharedFolder()
+        {
+            using (var dialog = new FolderBrowserDialog
+            {
+                Description = "Dossier commun à l'équipe (SharePoint synchronisé, partage réseau…). Chaque poste y écrit son propre fichier.",
+                SelectedPath = SharedMemory.Folder ?? ""
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                SharedMemory.Folder = dialog.SelectedPath;
+                // Partage tout de suite les résultats déjà connus sur ce poste.
+                foreach (KnownProfile k in Cache.ReadAll()) SharedMemory.Add(k.Hash, k.Profile, k.FileName);
+                Build();
+            }
+        }
+
         void PickAndAnalyze()
         {
-            using (var dialog = new OpenFileDialog { Filter = "Projets CODESYS (*.project)|*.project|Tous les fichiers (*.*)|*.*", Title = "Choisir un projet CODESYS" })
+            using (var dialog = new OpenFileDialog { Filter = "Projets CODESYS (*.project;*.projectarchive)|*.project;*.projectarchive|Tous les fichiers (*.*)|*.*", Title = "Choisir un projet CODESYS" })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 using (var form = new AnalysisForm(dialog.FileName, false)) form.ShowDialog(this);

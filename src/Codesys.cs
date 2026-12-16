@@ -187,8 +187,10 @@ namespace CodesysVersionFinder
         public string ProjectPath;
         public string Profile;
         public ProfileInfo Info;
-        public string Source;          // "moteur" ou "cache"
+        public string Source;          // "moteur", "cache" ou "partage"
         public string CacheDate;
+        public string SharedBy;        // utilisateur qui a analysé le fichier (mémoire partagée)
+        public KnownProfile Hint;      // version probable d'après une autre version du même projet
         public Installation Engine;
         public Installation Match;
         public Installation Newer;
@@ -203,22 +205,49 @@ namespace CodesysVersionFinder
     {
         public const int TimeoutSeconds = 180;
 
-        public static AnalysisResult Analyze(string projectPath, bool useCache, Func<bool> isCancelled)
+        public static AnalysisResult Analyze(string projectPath, bool useCache, Func<bool> isCancelled, Action<KnownProfile> onHint)
         {
             var watch = Stopwatch.StartNew();
             var r = new AnalysisResult { ProjectPath = Path.GetFullPath(projectPath) };
             r.Installations = Catalog.Discover();
             string hashBefore = Util.Sha256(r.ProjectPath);
+            string fileName = Path.GetFileName(r.ProjectPath);
+            List<KnownProfile> shared = SharedMemory.ReadAll();
 
             if (useCache)
             {
                 string date;
                 string cached = Cache.Get(hashBefore, out date);
-                if (cached != null) { r.Profile = cached; r.Source = "cache"; r.CacheDate = date; }
+                if (cached != null)
+                {
+                    r.Profile = cached; r.Source = "cache"; r.CacheDate = date;
+                    // Partage les résultats déjà connus localement.
+                    if (!shared.Any(k => k.Hash.Equals(hashBefore, StringComparison.OrdinalIgnoreCase)))
+                        SharedMemory.Add(hashBefore, cached, fileName);
+                }
+                else
+                {
+                    KnownProfile known = shared.Where(k => k.Hash.Equals(hashBefore, StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(k => k.Date).FirstOrDefault();
+                    if (known != null)
+                    {
+                        r.Profile = known.Profile; r.Source = "partage"; r.SharedBy = known.User;
+                        r.CacheDate = known.Date == DateTime.MinValue ? "" : known.Date.ToString("dd/MM/yyyy");
+                        Cache.Put(hashBefore, known.Profile, fileName);
+                    }
+                }
             }
 
             if (r.Profile == null)
             {
+                // Version probable, affichée pendant la vérification : la plus récente
+                // analyse d'une autre version du même projet (même nom à l'indice près).
+                string family = Families.Key(fileName);
+                r.Hint = Cache.ReadAll().Concat(shared)
+                    .Where(k => k.Family == family && !k.Hash.Equals(hashBefore, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(k => k.Date).FirstOrDefault();
+                if (r.Hint != null && onHint != null) onHint(r.Hint);
+
                 List<Installation> engines = Catalog.ProbeEngines(r.Installations);
                 if (engines.Count == 0)
                     r.Error = "Aucune installation CODESYS V3 trouvée sur ce poste.";
@@ -236,7 +265,11 @@ namespace CodesysVersionFinder
                     if (isCancelled()) { r.Cancelled = true; break; }
                     if (!apiProblem) break;
                 }
-                if (r.Profile != null) Cache.Put(hashBefore, r.Profile, Path.GetFileName(r.ProjectPath));
+                if (r.Profile != null)
+                {
+                    Cache.Put(hashBefore, r.Profile, fileName);
+                    SharedMemory.Add(hashBefore, r.Profile, fileName);
+                }
                 else if (r.Engine != null && r.Engine.Info.SP < Catalog.MinimumProbeSP && !r.Cancelled)
                     r.Error = string.Format("Le moteur disponible ({0}) est trop ancien pour lire le profil. Installez CODESYS V3.5 SP{1} ou plus récent.\r\n\r\nDétail : {2}",
                         r.Engine.DisplayName, Catalog.MinimumProbeSP, r.Error);
@@ -270,16 +303,28 @@ namespace CodesysVersionFinder
             Directory.CreateDirectory(runDir);
             try
             {
-                File.Copy(projectPath, Path.Combine(runDir, "project.project"));
+                string copy = Path.Combine(runDir, "project.project");
+                if (Util.IsArchive(projectPath))
+                {
+                    // .projectarchive = ZIP : le projet est l'entrée *.project à la racine.
+                    if (!Util.ExtractProjectFromArchive(projectPath, copy))
+                    {
+                        error = "Cette archive ne contient pas de fichier .project.";
+                        return null;
+                    }
+                }
+                else File.Copy(projectPath, copy);
                 string probePath = Path.Combine(runDir, "probe.py");
                 File.WriteAllText(probePath, Util.ReadResource("Probe.py"), new UTF8Encoding(false));
 
                 string args = string.Format("{0} --runscript=\"{1}\" --scriptargs=\"{2}\" --noUI",
                     engine.ProfileArguments(), probePath, runDir);
+                // CODESYS.exe est une application graphique qui crée elle-même sa
+                // console en --noUI : seul l'état « caché » transmis au démarrage
+                // (ShellExecute + Hidden) la masque. CreateNoWindow n'a pas d'effet.
                 var psi = new ProcessStartInfo(engine.ExecutablePath, args)
                 {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
+                    UseShellExecute = true,
                     WindowStyle = ProcessWindowStyle.Hidden,
                     WorkingDirectory = Path.GetDirectoryName(engine.ExecutablePath)
                 };
@@ -289,6 +334,9 @@ namespace CodesysVersionFinder
                     var watch = Stopwatch.StartNew();
                     while (!process.WaitForExit(200))
                     {
+                        // Filet de sécurité : si une console devient visible, on la recache
+                        // (la fermer par réflexe arrêterait l'analyse).
+                        Util.HideConsoleWindows(process.Id);
                         if (isCancelled()) { error = "Analyse annulée."; Util.KillTree(process); return null; }
                         if (watch.Elapsed.TotalSeconds > Analyzer.TimeoutSeconds)
                         {
@@ -407,6 +455,55 @@ namespace CodesysVersionFinder
             try { if (!process.HasExited) process.Kill(); } catch { }
         }
 
+        public static bool IsArchive(string path)
+        {
+            return path.EndsWith(".projectarchive", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool ExtractProjectFromArchive(string archivePath, string destination)
+        {
+            using (var stream = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read))
+            {
+                System.IO.Compression.ZipArchiveEntry entry = zip.Entries.FirstOrDefault(e =>
+                    e.FullName.IndexOf('\\') < 0 && e.FullName.IndexOf('/') < 0 &&
+                    e.FullName.EndsWith(".project", StringComparison.OrdinalIgnoreCase));
+                if (entry == null) return false;
+                using (Stream input = entry.Open())
+                using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write))
+                    input.CopyTo(output);
+                return true;
+            }
+        }
+
+        delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc proc, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
+
+        /// <summary>Cache les fenêtres console visibles appartenant au processus.</summary>
+        public static void HideConsoleWindows(int processId)
+        {
+            try
+            {
+                EnumWindows((hwnd, l) =>
+                {
+                    uint pid;
+                    GetWindowThreadProcessId(hwnd, out pid);
+                    if (pid == processId && IsWindowVisible(hwnd))
+                    {
+                        var cls = new StringBuilder(64);
+                        GetClassName(hwnd, cls, cls.Capacity);
+                        if (cls.ToString() == "ConsoleWindowClass") ShowWindow(hwnd, 0); // SW_HIDE
+                    }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch { }
+        }
+
         public static string Sha256(string path)
         {
             using (var sha = SHA256.Create())
@@ -467,6 +564,16 @@ namespace CodesysVersionFinder
             }
             catch { }
             return null;
+        }
+
+        public static List<KnownProfile> ReadAll()
+        {
+            try
+            {
+                if (File.Exists(FilePath)) return SharedMemory.Parse(File.ReadAllLines(FilePath, Encoding.UTF8), "vous").ToList();
+            }
+            catch { }
+            return new List<KnownProfile>();
         }
 
         public static void Put(string hash, string profile, string fileName)
